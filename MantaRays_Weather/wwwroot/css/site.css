@@ -311,7 +311,6 @@ input[type=number]::-webkit-outer-spin-button {
 .city-search-item.active {
 	background: var(--gray-light);
 }
-
 .inputHeaderSm .bi-binoculars-fill {
 	color: var(--white); 
 }
