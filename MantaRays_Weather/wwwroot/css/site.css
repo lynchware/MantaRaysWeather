@@ -311,6 +311,13 @@ input[type=number]::-webkit-outer-spin-button {
 .city-search-item.active {
 	background: var(--gray-light);
 }
+.inputHeaderSm form > input {
+	border-radius: 17px 0 0 17px;
+	padding-left: 0.75rem;
+}
+.inputHeaderSm form > .searchBtn {
+	border-radius: 0 17px 17px 0;
+}
 .inputHeaderSm .bi-binoculars-fill {
 	color: var(--white); 
 }
