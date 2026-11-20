@@ -3,6 +3,7 @@
 :root {
 	--bg-light: rgba(217, 217, 217, 0.85);
 	--bg-dark: rgba(47, 93, 125, 0.85);
+	--control-radius: 17px;
 	--primary: #13364D;
 	--primary-light: #2F5D7D;
 	--secondary: #ED683C;
@@ -25,7 +26,7 @@ html, body {
 
 .inputHeader,
 .inputHeaderSm,
-.inputHeaderSm form,
+.inputHeaderSm .zip-search-form,
 .currentForecastContainer,
 .currentData,
 .windHumid,
@@ -42,7 +43,7 @@ html, body {
 
 .inputHeader,
 .inputHeaderSm,
-.inputHeaderSm form,
+.inputHeaderSm .zip-search-form,
 .currentForecastContainer,
 .windHumid > div,
 .currentLowHigh,
@@ -92,22 +93,33 @@ a, .btn-link {
 	color: #0071c1;
 }
 
-button, input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]),
+:where(input:not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="checkbox"]):not([type="radio"]):not([type="hidden"])),
+.form-control {
+	border: 1px solid var(--gray-primary);
+	border-radius: var(--control-radius);
+	padding: 0.5rem 0.75rem;
+}
+
 select {
 	border: none;
 }
-.btn, .form-control {
+
+.btn:not(.btn-link) {
 	border: none;
-}
-button{
-	color: #fff;
-	font-size: 1.3rem;
+	border-radius: var(--control-radius);
+	color: var(--white);
 	background-color: var(--primary);
 }
-.btn-secondary {
+
+.btn.btn-secondary {
 	color: var(--black);
 	background-color: var(--white);
-	font-size: 1.2rem;
+}
+
+.btn.btn-link {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
 }
 
 .btn:focus, .btn:active:focus, .btn-link.nav-link:focus, .form-control:focus, .form-check-input:focus {
@@ -115,6 +127,7 @@ button{
 }
 
 .searchBtn {
+	border-radius: var(--control-radius);
 	background: var(--bs-orange);
 	color: var(--white);
 	font-size: larger;
@@ -230,23 +243,32 @@ input[type=number]::-webkit-outer-spin-button {
 	width: 10rem;
 }
 
-.inputHeaderSm form {
+.inputHeaderSm .zip-search-form {
+	display: flex;
 	flex-direction: row;
+	align-items: stretch;
+	gap: 0;
+	width: fit-content;
+	height: 2.3rem;
+	border: 1px solid var(--gray-primary);
+	border-radius: var(--control-radius);
+	background: var(--white);
+	overflow: hidden;
 }
 
-.inputHeaderSm input, .searchBtn {
-	height: 2.3rem; 
+.inputHeaderSm .zip-search-input,
+.inputHeaderSm .zip-search-submit {
+	height: 100%;
+	margin: 0;
+	border: 0;
+	border-radius: 0;
 }
-.inputHeaderSm input {
-	min-width: 12.2rem;
-}
-.inputHeaderSm form > input {
-	border-radius: 17px 0 0 17px;
+.inputHeaderSm .zip-search-input {
+	width: 7rem;
+	background: transparent;
 	padding-left: 0.75rem;
 }
-.inputHeaderSm form > .searchBtn {
-	border-radius: 0 17px 17px 0;
-}
+
 .inputHeaderSm .bi-binoculars-fill {
 	color: var(--white); 
 }
@@ -545,9 +567,6 @@ forecast-wind {
 	border: none;
 }
 
-.login-display-form .btn-primary {
-	font-size: 1rem;
-}
 
 @keyframes login-form-enter {
 	from {
@@ -596,10 +615,6 @@ forecast-wind {
 	min-height: 3rem;
 }
 
-.identity-auth-form .btn-primary {
-	width: 100%;
-	font-size: 1.1rem;
-}
 
 .identity-auth-form .validation-summary-errors {
 	margin-bottom: 1rem;

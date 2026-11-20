@@ -30,7 +30,7 @@ builder.Services.AddHttpClient();
 
 builder.Services.Configure<AuthMessageSenderOptions>(builder.Configuration.GetSection("EmailSettings"));
 builder.Services.AddTransient<IEmailSender, EmailSender>();
-builder.Services.AddSingleton<IForecastAPIService, ForecastAPIService>();
+builder.Services.AddSingleton<IMantaRaysAPIService, MantaRaysAPIService>();
 builder.Services.AddScoped<ICookieStorageAccessor, CookieStorageAccessor>();
 
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingIdentityAuthenticationStateProvider<IdentityUser>>();

@@ -9,10 +9,10 @@
 }
 <div class="inputHeaderSm">
     <img src="img/MantaRaysTitle.svg" id="headerTitle" alt="MantaRays Logo" />
-    <div class="d-flex align-items-center">
-        <form @onsubmit="SetZipCode">
-            <InputNumber type="number" placeholder="Enter a ZipCode" @bind-Value="ZipCode" />
-            <button class="searchBtn">
+    <div class="d-flex align-items-center">1
+        <form class="zip-search-form" @onsubmit="SetZipCode">
+            <InputNumber class="zip-search-input" type="number" placeholder="Enter a ZipCode" @bind-Value="ZipCode" />
+            <button class="searchBtn zip-search-submit">
                 <i class="bi bi-binoculars-fill"> Go</i>
             </button>
         </form>

@@ -5,7 +5,7 @@ using MantaRays_Weather.Models.Daily;
 
 namespace MantaRays_Weather.Interfaces
 {
-    public interface IForecastAPIService
+    public interface IMantaRaysAPIService
     {
         Task<ApiResult> GetForecastByZip(string zip);
     }

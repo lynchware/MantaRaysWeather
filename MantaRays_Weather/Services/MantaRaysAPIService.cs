@@ -12,21 +12,16 @@ using System.Globalization;
 
 namespace MantaRays_Weather.Services;
 
-public class ForecastAPIService : IForecastAPIService
+public class MantaRaysAPIService : IMantaRaysAPIService
 {
-    private readonly HttpClient _httpClient;
-    private readonly ILogger<ForecastAPIService> _logger;
+    private readonly ILogger<MantaRaysAPIService> _logger;
     private readonly string _geoApiKey;
     private readonly IHttpClientFactory _httpClientFactory;
-    private readonly IConfiguration _configuration;
 
-    public ForecastAPIService(HttpClient httpClient, ILogger<ForecastAPIService> logger, IConfiguration configuration, IHttpClientFactory httpClientFactory)
+    public MantaRaysAPIService(HttpClient httpClient, ILogger<MantaRaysAPIService> logger, IConfiguration configuration, IHttpClientFactory httpClientFactory)
     {
-        _httpClient = httpClient;
         _logger = logger;
-        _geoApiKey = configuration["APIs:GeoCode:Key"];
         _httpClientFactory = httpClientFactory;
-        _configuration = configuration;
     }
 
 
