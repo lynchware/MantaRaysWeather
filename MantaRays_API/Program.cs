@@ -10,6 +10,7 @@ builder.Services.AddOpenApi();
 foreach (var apiConfig in builder.Configuration.GetSection("APIs").GetChildren())
 {
     var uri = apiConfig.GetValue<string>("Uri");
+    if (string.IsNullOrEmpty(uri)) continue; // e.g. entries that only hold a UserAgent
     var userAgent = apiConfig.GetValue<string>("UserAgent");
     var token = apiConfig.GetValue<string>("Token");
     builder.Services.AddHttpClient(apiConfig.Key, client =>
@@ -22,6 +23,7 @@ foreach (var apiConfig in builder.Configuration.GetSection("APIs").GetChildren()
     });
 }
 
+builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IForecastAPIService, ForecastAPIService>();
 
 var app = builder.Build();

@@ -1,11 +1,18 @@
 @MantaRays_API_HostAddress = http://localhost:5295
+@ApiKey = paste-your-ApiAccess:Key-here
 
+### Forecast for a zip (200)
+GET {{MantaRays_API_HostAddress}}/forecast/zip/90210
+X-Api-Key: {{ApiKey}}
+Accept: application/json
+
+### Missing/wrong key (401)
+GET {{MantaRays_API_HostAddress}}/forecast/zip/90210
+
+### Zip with no match (400)
+GET {{MantaRays_API_HostAddress}}/forecast/zip/99999
+X-Api-Key: {{ApiKey}}
+
+### OpenAPI document (Development only)
 GET {{MantaRays_API_HostAddress}}/openapi/v1.json
 Accept: application/json
-
-###
-
-GET {{MantaRays_API_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

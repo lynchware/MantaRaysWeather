@@ -1,11 +1,13 @@
 using MantaRays_API.Interfaces;
 using MantaRays_API.Models;
+using MantaRays_API.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MantaRays_API.Controllers;
 
 [ApiController]
 [Route("[controller]")]
+[RequireApiKey]
 public class ForecastController : ControllerBase
 {
     private readonly IForecastAPIService _forecastService;
@@ -17,6 +19,10 @@ public class ForecastController : ControllerBase
 
     // GET forecast/zip/90210
     [HttpGet("zip/{zip:regex(^[[0-9]]{{5}}$)}")]
+    [ProducesResponseType<ForecastDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
     public async Task<IActionResult> GetByZip(string zip)
     {
         ForecastResult result = await _forecastService.GetForecastByZip(zip);

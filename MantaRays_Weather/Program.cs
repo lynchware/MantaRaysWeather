@@ -30,7 +30,16 @@ builder.Services.AddHttpClient();
 
 builder.Services.Configure<AuthMessageSenderOptions>(builder.Configuration.GetSection("EmailSettings"));
 builder.Services.AddTransient<IEmailSender, EmailSender>();
-builder.Services.AddSingleton<IMantaRaysAPIService, MantaRaysAPIService>();
+builder.Services.AddHttpClient<IMantaRaysAPIService, MantaRaysAPIService>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["MantaRaysApi:BaseUrl"]
+        ?? throw new InvalidOperationException("Configuration value 'MantaRaysApi:BaseUrl' is required."));
+
+    // Shared secret the API requires on every request (see RequireApiKeyAttribute in MantaRays_API).
+    var apiKey = builder.Configuration["MantaRaysApi:Key"]
+        ?? throw new InvalidOperationException("Configuration value 'MantaRaysApi:Key' is required.");
+    client.DefaultRequestHeaders.Add("X-Api-Key", apiKey);
+});
 builder.Services.AddScoped<ICookieStorageAccessor, CookieStorageAccessor>();
 
 builder.Services.AddScoped<AuthenticationStateProvider, RevalidatingIdentityAuthenticationStateProvider<IdentityUser>>();
@@ -44,28 +53,6 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 .AddDefaultTokenProviders();
 
 var insightsKey = builder.Configuration["ApplicationInsights:ConnectionString"];
-var apiConfigs = builder.Configuration.GetSection("APIs").GetChildren();
-
-foreach (var apiConfig in apiConfigs)
-{
-    var apiName = apiConfig.Key;
-    var uri = apiConfig.GetValue<string>("Uri");
-    var userAgent = apiConfig.GetValue<string>("UserAgent");
-    var token = apiConfig.GetValue<string>("Token"); // Will be null if not provided
-    builder.Services.AddHttpClient(apiName, client =>
-    {
-        client.BaseAddress = new Uri(uri);
-        if (!string.IsNullOrEmpty(userAgent))
-        {
-            client.DefaultRequestHeaders.Add("User-Agent", userAgent);
-        }
-
-        if (!string.IsNullOrEmpty(token))
-        {
-            client.DefaultRequestHeaders.Add("Authorization", $"Bearer {token}");
-        }
-    });
-}
 builder.Logging.AddFilter<ApplicationInsightsLoggerProvider>("Default", LogLevel.Warning);
 var app = builder.Build();
 

@@ -1,30 +1,68 @@
-﻿using MantaRays_API.Interfaces;
-using System.Net.Http;
-using MantaRays_API.Models.Daily;
-using MantaRays_API.Models.Hourly;
-using MantaRays_API.Models.Current; 
-using Microsoft.AspNetCore.Http.HttpResults;
+using MantaRays_API.Interfaces;
 using MantaRays_API.Models;
 using MantaRays_API.Models.Alerts;
-using System.Text.Json;
+using MantaRays_API.Models.Current;
+using MantaRays_API.Models.Daily;
+using MantaRays_API.Models.Hourly;
+using Microsoft.Extensions.Caching.Memory;
 using System.Globalization;
+using System.Text.Json;
 
 namespace MantaRays_API.Services;
 
 public class ForecastAPIService : IForecastAPIService
 {
+    private const int MaxAttempts = 3;
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
+
     private readonly ILogger<ForecastAPIService> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly IConfiguration _configuration;
+    private readonly IMemoryCache _cache;
 
-    public ForecastAPIService(ILogger<ForecastAPIService> logger, IConfiguration configuration, IHttpClientFactory httpClientFactory)
+    public ForecastAPIService(
+        ILogger<ForecastAPIService> logger,
+        IConfiguration configuration,
+        IHttpClientFactory httpClientFactory,
+        IMemoryCache cache)
     {
         _logger = logger;
         _httpClientFactory = httpClientFactory;
         _configuration = configuration;
+        _cache = cache;
     }
 
     public async Task<ForecastResult> GetForecastByZip(string zip)
+    {
+        // Serve repeat lookups from memory so we don't spend Google/NWS calls every time.
+        var cacheKey = $"forecast:{zip}";
+        if (_cache.TryGetValue(cacheKey, out ForecastSuccess? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        ForecastResult result;
+        try
+        {
+            result = await FetchForecast(zip);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        {
+            // Geocoding or the NWS grid lookup threw. Report it as an upstream failure, not a 500.
+            _logger.LogError(ex, "Unexpected upstream error while fetching the forecast for {Zip}", zip);
+            return new UpstreamFailure("Upstream", "A weather data provider is unavailable.");
+        }
+
+        // Only cache successes. A failure should be retried on the next request.
+        if (result is ForecastSuccess success)
+        {
+            _cache.Set(cacheKey, success, CacheDuration);
+        }
+
+        return result;
+    }
+
+    private async Task<ForecastResult> FetchForecast(string zip)
     {
         GeoLocation? geoLocation = await GetGeoLocation(zip);
         if (geoLocation == null)
@@ -48,22 +86,32 @@ public class ForecastAPIService : IForecastAPIService
             return Failed("NationalWeatherService", "Failed to fetch Grid Points.");
         }
 
-        var dailyForecast = await GetForecast<DailyForecast>(gridPoints.Forecast);
+        var dailyForecast = await GetWithRetry<DailyForecast>(gridPoints.Forecast);
         if (dailyForecast == null)
         {
             return Failed("NationalWeatherService", "Failed to fetch daily forecast.");
         }
-        var hourlyForecast = await GetForecast<HourlyForecast>(gridPoints.ForecastHourly);
+        var hourlyForecast = await GetWithRetry<HourlyForecast>(gridPoints.ForecastHourly);
         if (hourlyForecast == null)
         {
             return Failed("NationalWeatherService", "Failed to fetch hourly forecast.");
         }
-        var currentForecast = await GetForecast<CurrentForecast>(gridPoints.ObservationStations);
+        var currentForecast = await GetCurrentForecast(gridPoints.ObservationStations);
         if (currentForecast == null)
         {
             return Failed("NationalWeatherService", "Failed to fetch current forecast.");
         }
-        var currentAlerts = await GetActiveAlerts(lat, lng);
+
+        // Alerts are a bonus. If they fail, still return the forecast (with no alerts).
+        ActiveAlerts? currentAlerts = null;
+        try
+        {
+            currentAlerts = await GetActiveAlerts(lat, lng);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not load active alerts for {Zip}; returning the forecast without them.", zip);
+        }
 
         return new ForecastSuccess(coordinates.formatted_address, new CombinedForecast
         {
@@ -80,54 +128,48 @@ public class ForecastAPIService : IForecastAPIService
         return new UpstreamFailure(source, message);
     }
 
-    private async Task<T?> GetForecast<T>(string url)
+    /// <summary>GET and deserialize from NWS, trying up to MaxAttempts times with a growing pause.</summary>
+    private async Task<T?> GetWithRetry<T>(string url)
         where T : class
     {
         var httpClient = _httpClientFactory.CreateClient("NationalWeatherService");
-        int retries = 3;
 
-        if (typeof(T) == typeof(CurrentForecast))
-        {
-            var stations = await httpClient.GetFromJsonAsync<Stations>(url);
-            var closestStation = stations.observationStations[0];
-            string append = "/observations/latest";
-            url = closestStation + append;
-        }
-
-        while (retries > 0)
+        for (int attempt = 1; attempt <= MaxAttempts; attempt++)
         {
             try
             {
-                var forecast = await httpClient.GetFromJsonAsync<T>(url);
-                if (forecast != null)
+                var data = await httpClient.GetFromJsonAsync<T>(url);
+                if (data != null)
                 {
-                    return forecast;
+                    return data;
                 }
             }
-             catch (Exception ex)
+            catch (Exception ex) when (ex is HttpRequestException or JsonException)
             {
-                _logger.LogWarning($"Will retry calling api as there was an error getting the forecast: {ex.Message}");
-                retries--;
+                _logger.LogWarning("NWS call failed (attempt {Attempt}/{Max}): {Message}", attempt, MaxAttempts, ex.Message);
+            }
 
-                if (retries == 0)
-                {
-                    _logger.LogError($"After 3 retries The API would not deliver our forecast: {ex.Message}");
-                    return null;
-                }
+            if (attempt < MaxAttempts)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(500 * attempt));
             }
         }
 
+        _logger.LogError("NWS did not return {Type} after {Max} attempts.", typeof(T).Name, MaxAttempts);
         return null;
     }
 
-    private async Task<CurrentForecast?> GetCurrentForecast(string url)
+    /// <summary>The "current" data comes from the nearest observation station, so it takes two calls.</summary>
+    private async Task<CurrentForecast?> GetCurrentForecast(string stationsUrl)
     {
-        var httpClient = _httpClientFactory.CreateClient("NationalWeatherService");
-        var stations = await httpClient.GetFromJsonAsync<Stations>(url);
-        var closestStation = stations.observationStations[0];
-        string append = "/observations/latest";
-        string completeUrl = closestStation + append;
-        return await httpClient.GetFromJsonAsync<CurrentForecast>(completeUrl);
+        var stations = await GetWithRetry<Stations>(stationsUrl);
+        var closestStation = stations?.observationStations?.FirstOrDefault();
+        if (closestStation == null)
+        {
+            return null;
+        }
+
+        return await GetWithRetry<CurrentForecast>(closestStation + "/observations/latest");
     }
 
     private async Task<GeoLocation?> GetGeoLocation(string zip)
@@ -135,7 +177,7 @@ public class ForecastAPIService : IForecastAPIService
         var httpClient = _httpClientFactory.CreateClient("GeoCode");
         var geoApiKey = _configuration["APIs:GeoCode:Key"];
 
-        var completeUrl = $"{httpClient.BaseAddress}json?address={zip}&key={geoApiKey}";
+        var completeUrl = $"{httpClient.BaseAddress}json?components=postal_code:{Uri.EscapeDataString(zip)}%7Ccountry:US&key={geoApiKey}";
 
         return await httpClient.GetFromJsonAsync<GeoLocation>(completeUrl);
     }

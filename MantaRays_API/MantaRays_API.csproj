@@ -4,6 +4,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <LangVersion>preview</LangVersion>
+    <UserSecretsId>a2750b3c-9d78-4bbe-a124-75079bdc03fd</UserSecretsId>
     <ImplicitUsings>enable</ImplicitUsings>
 	<Features>$(Features);runtime-async=on</Features>
   </PropertyGroup>
