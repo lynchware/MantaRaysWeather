@@ -21,7 +21,6 @@ builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 // (that would re-add the same authentication schemes and cause "Scheme already exists").
 // Add services to the container.
 builder.Services.AddRazorPages();
-builder.Configuration.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
 builder.Services.AddServerSideBlazor();
 builder.Services.AddHttpClient();
 
