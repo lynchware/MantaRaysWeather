@@ -1,0 +1,175 @@
+@inject IMantaRaysAPIService ForecastService
+@implements IDisposable
+
+@* Text box with a city autocomplete dropdown.
+   - Suggestions only appear after MinChars letters, and never when the text starts with a digit (zip entry).
+   - The dropdown is positioned against the wrapper, which shrink-wraps the input, so it always has the
+     input's width; it uses the same --control-radius as the input. *@
+<div class="city-search">
+    <input @ref="inputElement"
+           id="@InputId"
+           class="@InputClass"
+           type="text"
+           autocomplete="off"
+           placeholder="@Placeholder"
+           role="combobox"
+           aria-autocomplete="list"
+           aria-expanded="@(isOpen ? "true" : "false")"
+           aria-controls="@ListId"
+           aria-activedescendant="@(activeIndex >= 0 ? $"{ListId}-{activeIndex}" : null)"
+           value="@text"
+           @oninput="HandleInput"
+           @onkeydown="HandleKeyDown"
+           @onblur="Close" />
+
+    @if (isOpen)
+    {
+        <ul id="@ListId" class="city-search-list" role="listbox">
+            @for (var i = 0; i < suggestions.Count; i++)
+            {
+                var index = i;
+                var suggestion = suggestions[i];
+                <li id="@($"{ListId}-{index}")"
+                    role="option"
+                    class="city-search-item @(index == activeIndex ? "active" : string.Empty)"
+                    aria-selected="@(index == activeIndex ? "true" : "false")"
+                    @onmousedown="() => Select(suggestion)"
+                    @onmousedown:preventDefault>
+                    @suggestion
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private const int MinChars = 3;
+    private static readonly TimeSpan DebounceDelay = TimeSpan.FromMilliseconds(250);
+
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public string? Placeholder { get; set; }
+    [Parameter] public string? InputId { get; set; }
+    [Parameter] public string? InputClass { get; set; }
+    [Parameter] public bool AutoFocus { get; set; }
+
+    /// <summary>Raised with the trimmed text when the user presses Enter without a suggestion highlighted.</summary>
+    [Parameter] public EventCallback<string> OnSubmit { get; set; }
+
+    /// <summary>Raised on every change to the text (typing or picking a suggestion).</summary>
+    [Parameter] public EventCallback<string> OnTextChanged { get; set; }
+
+    private readonly string ListId = $"city-search-{Guid.NewGuid():N}";
+    private ElementReference inputElement;
+    private IReadOnlyList<string> suggestions = [];
+    private CancellationTokenSource? debounce;
+    private string text = string.Empty;
+    private string? lastValueParameter;
+    private bool isOpen;
+    private int activeIndex = -1;
+
+    /// <summary>Current text in the box.</summary>
+    public string Text => text;
+
+    public ValueTask FocusAsync() => inputElement.FocusAsync();
+
+    protected override void OnParametersSet()
+    {
+        // Only take the parent's value when it actually changed, so re-renders don't wipe what the user typed.
+        if (Value != lastValueParameter)
+        {
+            lastValueParameter = Value;
+            text = Value ?? string.Empty;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && AutoFocus)
+        {
+            await FocusAsync();
+        }
+    }
+
+    private async Task HandleInput(ChangeEventArgs e)
+    {
+        text = e.Value?.ToString() ?? string.Empty;
+        await OnTextChanged.InvokeAsync(text);
+
+        // Restart the debounce window and drop any request still in flight for older text.
+        debounce?.Cancel();
+        debounce?.Dispose();
+
+        var query = text.Trim();
+        if (!ShouldSuggest(query))
+        {
+            debounce = null;
+            suggestions = [];
+            Close();
+            return;
+        }
+
+        var cts = debounce = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(DebounceDelay, cts.Token);
+            var results = await ForecastService.GetCitySuggestions(query, cts.Token);
+
+            if (cts.IsCancellationRequested) return; // newer keystroke superseded this one
+
+            suggestions = results;
+            activeIndex = -1;
+            isOpen = suggestions.Count > 0;
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer keystroke; nothing to do.
+        }
+    }
+
+    // 3+ characters, and the first character must not be a digit (digits mean the user is typing a zip).
+    private static bool ShouldSuggest(string query) =>
+        query.Length >= MinChars && !char.IsDigit(query[0]);
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown" when isOpen:
+                activeIndex = (activeIndex + 1) % suggestions.Count;
+                break;
+            case "ArrowUp" when isOpen:
+                activeIndex = activeIndex <= 0 ? suggestions.Count - 1 : activeIndex - 1;
+                break;
+            case "Escape":
+                Close();
+                break;
+            case "Enter" when isOpen && activeIndex >= 0:
+                await Select(suggestions[activeIndex]);
+                break;
+            case "Enter":
+                Close();
+                await OnSubmit.InvokeAsync(text.Trim());
+                break;
+        }
+    }
+
+    private async Task Select(string suggestion)
+    {
+        debounce?.Cancel(); // don't let a late response reopen the list
+        text = suggestion;
+        Close();
+        await OnTextChanged.InvokeAsync(text);
+    }
+
+    private void Close()
+    {
+        isOpen = false;
+        activeIndex = -1;
+    }
+
+    public void Dispose()
+    {
+        debounce?.Cancel();
+        debounce?.Dispose();
+    }
+}

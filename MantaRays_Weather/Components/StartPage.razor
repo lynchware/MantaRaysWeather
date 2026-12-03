@@ -18,15 +18,13 @@
     <div class="d-flex">
         <AuthorizeView>
             <Authorized>
-                <input @ref="zipInputElement"
-                       id="zipInputsm"
-                       type="number"
-                       placeholder="Enter a ZipCode"
-                       @bind="zipCode"
-                       @oninput="OnInput"
-                       @onkeydown="HandleKeyDown" />
+                <CitySearchInput InputId="zipInputsm"
+                                 Placeholder="Enter a ZipCode or City"
+                                 AutoFocus="true"
+                                 OnTextChanged="@(t => inputText = t)"
+                                 OnSubmit="SetZipCode" />
 
-                <button class="mx-2 btn btn-primary" @onclick="() => SetZipCode(zipCode?.ToString())">Get Forecast</button>
+                <button class="mx-2 btn btn-primary" @onclick="() => SetZipCode(inputText)">Get Forecast</button>
             </Authorized>
             <NotAuthorized>
                 <LoginDisplay />
@@ -44,56 +42,23 @@
     public bool IsLoading { get; set; }
     [Parameter]
     public EventCallback<string> OnZipCodeEntered { get; set; }
-    private int? zipCode = null;
+    private string inputText = string.Empty;
     private bool startAnimation = false;
-    private bool isElementFocused = false;
 
-    private ElementReference zipInputElement;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnAfterRender(bool firstRender)
     {
         if(firstRender)
         {
             startAnimation = true;
             StateHasChanged();
         }
-
-        if(firstRender && !isElementFocused && zipInputElement.Context != null)
-        {
-            isElementFocused = true;
-            await zipInputElement.FocusAsync();
-        }
     }
 
-    private void OnInput(ChangeEventArgs e)
+    public async Task SetZipCode(string? zipOrCity)
     {
-        var zipCodePattern = @"^\d{5}$";
-
-        var input = e.Value?.ToString();
-
-        if(!string.IsNullOrWhiteSpace(input) && Regex.IsMatch(input, zipCodePattern))
+        if(!string.IsNullOrWhiteSpace(zipOrCity))
         {
-            zipCode = int.Parse(input);
-        }
-        else
-        {
-            zipCode = null;
-        }
-    }
-
-    private async Task HandleKeyDown(KeyboardEventArgs e)
-    {
-        if(e.Key == "Enter")
-        {
-            await SetZipCode(zipCode?.ToString());
-        }
-    }
-
-    public async Task SetZipCode(string zipCode)
-    {
-        if(!string.IsNullOrWhiteSpace(zipCode))
-        {
-            await OnZipCodeEntered.InvokeAsync(zipCode);
+            await OnZipCodeEntered.InvokeAsync(zipOrCity.Trim());
         }
     }
 }

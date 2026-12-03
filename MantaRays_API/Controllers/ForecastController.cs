@@ -17,6 +17,15 @@ public class ForecastController : ControllerBase
         _forecastService = forecastService;
     }
 
+    // GET forecast/suggest?q=Aus
+    [HttpGet("suggest")]
+    [ProducesResponseType<IReadOnlyList<string>>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Suggest([FromQuery] string? q, CancellationToken cancellationToken)
+    {
+        return Ok(await _forecastService.GetCitySuggestions(q ?? string.Empty, cancellationToken));
+    }
+
     // GET forecast/zip/90210
     [HttpGet("zip/{zip:regex(^[[0-9]]{{5}}$)}")]
     [ProducesResponseType<ForecastDto>(StatusCodes.Status200OK)]

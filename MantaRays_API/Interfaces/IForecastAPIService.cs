@@ -7,5 +7,8 @@ namespace MantaRays_API.Interfaces
     public interface IForecastAPIService
     {
         Task<ForecastResult> GetForecastByZip(string zip);
+
+        /// <summary>Up to a handful of US city names matching what the user has typed so far.</summary>
+        Task<IReadOnlyList<string>> GetCitySuggestions(string query, CancellationToken cancellationToken = default);
     }
 }

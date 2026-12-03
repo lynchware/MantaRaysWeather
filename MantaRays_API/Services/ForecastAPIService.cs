@@ -13,7 +13,10 @@ namespace MantaRays_API.Services;
 public class ForecastAPIService : IForecastAPIService
 {
     private const int MaxAttempts = 3;
+    private const int MinSuggestionLength = 3;
+    private const int MaxSuggestions = 5;
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan SuggestionCacheDuration = TimeSpan.FromHours(1);
 
     private readonly ILogger<ForecastAPIService> _logger;
     private readonly IHttpClientFactory _httpClientFactory;
@@ -61,6 +64,57 @@ public class ForecastAPIService : IForecastAPIService
 
         return result;
     }
+
+    public async Task<IReadOnlyList<string>> GetCitySuggestions(string query, CancellationToken cancellationToken = default)
+    {
+        query = query.Trim();
+
+        // Same rules the UI applies; enforced here too so the API can't be used to burn Places quota.
+        if (query.Length < MinSuggestionLength || char.IsDigit(query[0]))
+        {
+            return [];
+        }
+
+        var cacheKey = $"suggest:{query.ToLowerInvariant()}";
+        if (_cache.TryGetValue(cacheKey, out IReadOnlyList<string>? cached) && cached is not null)
+        {
+            return cached;
+        }
+
+        try
+        {
+            var httpClient = _httpClientFactory.CreateClient("GeoCode");
+            var apiKey = _configuration["APIs:GeoCode:Key"];
+
+            // The GeoCode client points at .../maps/api/geocode/; Places lives next to it.
+            var requestUri = new Uri(httpClient.BaseAddress!,
+                $"../place/autocomplete/json?input={Uri.EscapeDataString(query)}&types=(cities)&components=country:us&key={apiKey}");
+
+            var response = await httpClient.GetFromJsonAsync<PlacesAutocompleteResponse>(requestUri, cancellationToken);
+            if (response?.Status is not ("OK" or "ZERO_RESULTS"))
+            {
+                _logger.LogWarning("Places autocomplete returned status {Status}.", response?.Status);
+                return [];
+            }
+
+            IReadOnlyList<string> suggestions = (response.Predictions ?? [])
+                .Select(p => p.Description)
+                .Where(d => !string.IsNullOrWhiteSpace(d))
+                .Take(MaxSuggestions)
+                .ToList()!;
+
+            _cache.Set(cacheKey, suggestions, SuggestionCacheDuration);
+            return suggestions;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException)
+        {
+            _logger.LogWarning(ex, "City autocomplete failed for '{Query}'.", query);
+            return [];
+        }
+    }
+
+    private sealed record PlacesAutocompleteResponse(string? Status, List<PlacePrediction>? Predictions);
+    private sealed record PlacePrediction(string? Description);
 
     private async Task<ForecastResult> FetchForecast(string zip)
     {

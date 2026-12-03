@@ -43,6 +43,22 @@ public class MantaRaysAPIService : IMantaRaysAPIService
         }
     }
 
+    public async Task<IReadOnlyList<string>> GetCitySuggestions(string query, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var result = await _httpClient.GetFromJsonAsync<List<string>>(
+                $"forecast/suggest?q={Uri.EscapeDataString(query)}", cancellationToken);
+            return result ?? [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.Text.Json.JsonException)
+        {
+            // Autocomplete is a nicety; a failure just means no suggestions.
+            _logger.LogWarning(ex, "Could not get city suggestions from the MantaRays API.");
+            return [];
+        }
+    }
+
     private static ApiResult Failed(string message) => new() { IsSuccess = false, ErrorMessage = message };
 
     // Shapes of the API's JSON responses (see ForecastController in MantaRays_API).

@@ -253,7 +253,9 @@ input[type=number]::-webkit-outer-spin-button {
 	border: 1px solid var(--gray-primary);
 	border-radius: var(--control-radius);
 	background: var(--white);
-	overflow: hidden;
+	/* visible (not hidden) so the autocomplete dropdown can hang below the form; the
+	   end controls round their own outer corners instead. */
+	position: relative;
 }
 
 .inputHeaderSm .zip-search-input,
@@ -264,9 +266,50 @@ input[type=number]::-webkit-outer-spin-button {
 	border-radius: 0;
 }
 .inputHeaderSm .zip-search-input {
-	width: 7rem;
+	width: 12rem;
 	background: transparent;
 	padding-left: 0.75rem;
+	border-radius: calc(var(--control-radius) - 1px) 0 0 calc(var(--control-radius) - 1px);
+}
+.inputHeaderSm .zip-search-submit {
+	border-radius: 0 calc(var(--control-radius) - 1px) calc(var(--control-radius) - 1px) 0;
+}
+
+/* City autocomplete (CitySearchInput). The wrapper shrink-wraps the input so the list is exactly as wide. */
+.city-search {
+	position: relative;
+	display: inline-flex;
+	height: 100%;
+}
+
+.city-search-list {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	right: 0;
+	z-index: 1000;
+	margin: 0;
+	padding: 0.25rem 0;
+	list-style: none;
+	background: var(--white);
+	border: 1px solid var(--gray-primary);
+	border-radius: var(--control-radius);
+	box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+	overflow: hidden;
+}
+
+.city-search-item {
+	padding: 0.4rem 0.75rem;
+	cursor: pointer;
+	color: var(--primary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.city-search-item:hover,
+.city-search-item.active {
+	background: var(--gray-light);
 }
 
 .inputHeaderSm .bi-binoculars-fill {

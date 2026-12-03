@@ -10,9 +10,14 @@
 <div class="inputHeaderSm">
     <img src="img/MantaRaysTitle.svg" id="headerTitle" alt="MantaRays Logo" />
     <div class="d-flex align-items-center">
-        <form class="zip-search-form" @onsubmit="SetZipCode">
-            <InputNumber class="zip-search-input" type="number" placeholder="Enter a ZipCode" @bind-Value="ZipCode" />
-            <button class="searchBtn zip-search-submit">
+        @* Enter is handled by CitySearchInput; the button is type=button so Enter doesn't also "click" it. *@
+        <form class="zip-search-form" @onsubmit="SetZipCode" @onsubmit:preventDefault>
+            <CitySearchInput InputClass="zip-search-input"
+                             Placeholder="Enter a ZipCode or City"
+                             Value="@(ZipCode?.ToString("D5"))"
+                             OnTextChanged="@(t => inputText = t)"
+                             OnSubmit="SubmitText" />
+            <button type="button" class="searchBtn zip-search-submit" @onclick="SetZipCode">
                 <i class="bi bi-binoculars-fill"> Go</i>
             </button>
         </form>
@@ -31,8 +36,16 @@
     [Parameter]
     public int? ZipCode { get; set; } = null;
 
-    public async Task SetZipCode()
+    // Text the user has typed; null until they edit, in which case we fall back to the current zip.
+    private string? inputText;
+
+    public Task SetZipCode() => SubmitText(inputText ?? ZipCode?.ToString("D5"));
+
+    private async Task SubmitText(string? zipOrCity)
     {
-        await OnZipCodeEntered.InvokeAsync(ZipCode.ToString());
+        if (!string.IsNullOrWhiteSpace(zipOrCity))
+        {
+            await OnZipCodeEntered.InvokeAsync(zipOrCity.Trim());
+        }
     }
 }
