@@ -114,11 +114,6 @@ else
     //refactor this to cache the data.  Combind the two calls into one that returns a single model with both current, daily and hourly forecasts.
     private async Task FetchWeatherForecast(string zip)
     {
-        if (zip.Length != 5)
-        {
-            errorString = "Please enter a valid 5 digit zip code.";
-            return;
-        }
         isLoading = true;
         try
         {

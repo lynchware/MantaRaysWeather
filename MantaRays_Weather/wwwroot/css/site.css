@@ -556,36 +556,111 @@ forecast-wind {
 	min-width: 351px;
 }
 
-@keyframes moveAndRotateLogo {
-	from {
-		top: 1000px; /* Starting position of the #logoImage */
-		transform: rotate(0deg); /* Initial rotation */
-	}
-
-	to {
-		top: 0px; /* Target position where the #logoImage should end up */
-		transform: rotate(180deg); /* Rotation */
-	}
-}
-
 #titleImage {
 	width: 35vmin;
 }
 
+/* The ray swims up from below the screen to its resting spot under the search/login controls.
+   Two layers so the motions compose: rise (.manta-swim) > side-to-side sway (.manta-sway).
+   The wing flapping lives inside MantaRays_Logo_Swim.svg itself (SMIL path morphs: 3s of strokes,
+   then a slow idle ripple). The SVG is drawn head-down, so the img is rotated 180deg to face up. */
+:root {
+	--manta-swim-duration: 3s;
+}
+
+.manta-swim {
+	animation: manta-rise var(--manta-swim-duration) cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.manta-sway {
+	animation: manta-sway calc(var(--manta-swim-duration) / 2) ease-in-out 2;
+}
+
 #logoImage {
 	width: 95vmin;
-	animation: moveAndRotateLogo 3s ease-in-out forwards;
+	transform: rotate(180deg);
 }
 
-#display-none {
-	display: none;
+@keyframes manta-rise {
+	from { transform: translateY(100vh); }
+	to { transform: translateY(0); }
 }
 
-#zipInputsm {
-	animation-name: fadeIn;
-	animation-duration: 6s; /* You can adjust the duration as per your requirement */
-	animation-fill-mode: forwards; /* Ensures the final state of the animation is maintained */
-	opacity: 0; /* Starts as invisible */
+@keyframes manta-sway {
+	0%, 100% { transform: translateX(0) rotate(0deg); }
+	25% { transform: translateX(-3vw) rotate(-4deg); }
+	75% { transform: translateX(3vw) rotate(4deg); }
+}
+
+/* Search box / login fades in as the ray arrives beneath it. */
+.start-controls {
+	animation: start-controls-in 0.6s ease-out calc(var(--manta-swim-duration) - 0.4s) both;
+}
+
+@keyframes start-controls-in {
+	from {
+		opacity: 0;
+		visibility: hidden;
+		transform: translateY(0.75rem);
+	}
+
+	to {
+		opacity: 1;
+		visibility: visible;
+		transform: translateY(0);
+	}
+}
+
+/* Bubbles fall past the ray (relative motion = the ray rising through water). */
+.bubble-layer {
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	pointer-events: none;
+	z-index: 1;
+	margin: 0 !important;
+}
+
+.bubble {
+	position: absolute;
+	top: 0;
+	left: var(--x);
+	width: var(--size);
+	height: var(--size);
+	border-radius: 50%;
+	border: 1px solid rgba(255, 255, 255, 0.7);
+	background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.9) 0 15%, rgba(255, 255, 255, 0.25) 40%, rgba(255, 255, 255, 0.05) 70%);
+	opacity: 0;
+	animation: bubble-fall var(--dur) linear var(--delay) both;
+}
+
+@keyframes bubble-fall {
+	0% {
+		transform: translate(0, -10vh);
+		opacity: 0;
+	}
+
+	10% { opacity: 0.85; }
+	50% { transform: translate(var(--drift), 50vh); }
+
+	85% { opacity: 0.85; }
+
+	100% {
+		transform: translate(0, 110vh);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.manta-swim,
+	.manta-sway,
+	.start-controls {
+		animation: none;
+	}
+
+	.bubble-layer {
+		display: none;
+	}
 }
 
 @keyframes fadeIn {

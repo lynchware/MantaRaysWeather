@@ -7,6 +7,7 @@ using MantaRays_API.Models.Hourly;
 using Microsoft.Extensions.Caching.Memory;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MantaRays_API.Services;
 
@@ -93,7 +94,7 @@ public class ForecastAPIService : IForecastAPIService
             var response = await httpClient.GetFromJsonAsync<PlacesAutocompleteResponse>(requestUri, cancellationToken);
             if (response?.Status is not ("OK" or "ZERO_RESULTS"))
             {
-                _logger.LogWarning("Places autocomplete returned status {Status}.", response?.Status);
+                _logger.LogWarning("Places autocomplete returned Status {Status}: {Error}.", response?.Status, response?.ErrorMessage);
                 return [];
             }
 
@@ -113,7 +114,7 @@ public class ForecastAPIService : IForecastAPIService
         }
     }
 
-    private sealed record PlacesAutocompleteResponse(string? Status, List<PlacePrediction>? Predictions);
+    private sealed record PlacesAutocompleteResponse(string? Status, [property: JsonPropertyName("error_message")] string? ErrorMessage, List<PlacePrediction>? Predictions);
     private sealed record PlacePrediction(string? Description);
 
     private async Task<ForecastResult> FetchForecast(string zip)
