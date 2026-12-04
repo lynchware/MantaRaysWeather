@@ -1,6 +1,5 @@
 using MantaRays_Weather.Interfaces;
 using MantaRays_Weather.Services;
-using Microsoft.Extensions.Logging.ApplicationInsights;
 using MantaRays_Weather.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
@@ -51,8 +50,6 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 .AddEntityFrameworkStores<MantaRays_WeatherContext>()
 .AddDefaultTokenProviders();
 
-var insightsKey = builder.Configuration["ApplicationInsights:ConnectionString"];
-builder.Logging.AddFilter<ApplicationInsightsLoggerProvider>("Default", LogLevel.Warning);
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
