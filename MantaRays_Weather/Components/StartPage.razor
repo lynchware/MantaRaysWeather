@@ -18,13 +18,13 @@
     <div class="d-flex start-controls">
         <AuthorizeView>
             <Authorized>
-                <CitySearchInput InputId="zipInputsm"
+                <CitySearchInput @ref="citySearch"
+                                 InputId="zipInputsm"
                                  Placeholder="Enter a ZipCode or City"
                                  AutoFocus="true"
-                                 OnTextChanged="@(t => inputText = t)"
-                                 OnSubmit="SetZipCode" />
+                                 OnSubmit="Submit" />
 
-                <button class="mx-2 btn btn-primary" @onclick="() => SetZipCode(inputText)">Get Forecast</button>
+                <button class="mx-2 btn btn-primary" @onclick="Search">Get Forecast</button>
             </Authorized>
             <NotAuthorized>
                 <LoginDisplay />
@@ -59,8 +59,8 @@
     [Parameter]
     public bool IsLoading { get; set; }
     [Parameter]
-    public EventCallback<string> OnZipCodeEntered { get; set; }
-    private string inputText = string.Empty;
+    public EventCallback<SearchTarget> OnSearch { get; set; }
+    private CitySearchInput? citySearch;
     private bool startAnimation = false;
 
     // Bubble layout: left %, size px, fall duration s, start delay s, sideways drift px.
@@ -84,11 +84,14 @@
         }
     }
 
-    public async Task SetZipCode(string? zipOrCity)
+    // The button asks the search box to submit, so it takes the same path as pressing Enter.
+    public Task Search() => citySearch?.SubmitAsync() ?? Task.CompletedTask;
+
+    private async Task Submit(SearchTarget target)
     {
-        if(!string.IsNullOrWhiteSpace(zipOrCity))
+        if(!string.IsNullOrWhiteSpace(target.Text))
         {
-            await OnZipCodeEntered.InvokeAsync(zipOrCity.Trim());
+            await OnSearch.InvokeAsync(target);
         }
     }
 }

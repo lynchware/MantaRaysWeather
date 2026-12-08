@@ -52,11 +52,11 @@
     [Parameter] public string? InputClass { get; set; }
     [Parameter] public bool AutoFocus { get; set; }
 
-    /// <summary>Raised with the trimmed text when the user presses Enter without a suggestion highlighted.</summary>
-    [Parameter] public EventCallback<string> OnSubmit { get; set; }
+    /// <summary>Place ID of the city already shown in <see cref="Value"/> (e.g. a saved location), if it came from a suggestion.</summary>
+    [Parameter] public string? PlaceId { get; set; }
 
-    /// <summary>Raised on every change to the text (typing or picking a suggestion).</summary>
-    [Parameter] public EventCallback<string> OnTextChanged { get; set; }
+    /// <summary>Raised when the user presses Enter or the parent calls <see cref="SubmitAsync"/>: the trimmed text, and the place ID if a suggestion was picked.</summary>
+    [Parameter] public EventCallback<SearchTarget> OnSubmit { get; set; }
 
     private readonly string ListId = $"city-search-{Guid.NewGuid():N}";
     private ElementReference inputElement;
@@ -64,21 +64,36 @@
     private CancellationTokenSource? debounce;
     private string text = string.Empty;
     private string? lastValueParameter;
+    private string? lastPlaceIdParameter;
+    private string? selectedPlaceId;
     private bool isOpen;
     private int activeIndex = -1;
 
     /// <summary>Current text in the box.</summary>
     public string Text => text;
 
+    /// <summary>Place ID of the suggestion the user picked, or null if they typed (or edited) the text themselves.</summary>
+    public string? SelectedPlaceId => selectedPlaceId;
+
+    /// <summary>Submit whatever is in the box, as if the user pressed Enter. Lets a parent's Go button share the Enter path.</summary>
+    public Task SubmitAsync()
+    {
+        debounce?.Cancel(); // don't let a late response reopen the list
+        Close();
+        return OnSubmit.InvokeAsync(new SearchTarget(text.Trim(), selectedPlaceId));
+    }
+
     public ValueTask FocusAsync() => inputElement.FocusAsync();
 
     protected override void OnParametersSet()
     {
         // Only take the parent's value when it actually changed, so re-renders don't wipe what the user typed.
-        if (Value != lastValueParameter)
+        if (Value != lastValueParameter || PlaceId != lastPlaceIdParameter)
         {
             lastValueParameter = Value;
+            lastPlaceIdParameter = PlaceId;
             text = Value ?? string.Empty;
+            selectedPlaceId = PlaceId;
         }
     }
 
@@ -93,7 +108,7 @@
     private async Task HandleInput(ChangeEventArgs e)
     {
         text = e.Value?.ToString() ?? string.Empty;
-        await OnTextChanged.InvokeAsync(text);
+        selectedPlaceId = null; // any edit invalidates a previously picked suggestion
 
         // Restart the debounce window and drop any request still in flight for older text.
         debounce?.Cancel();
@@ -144,21 +159,20 @@
                 Close();
                 break;
             case "Enter" when isOpen && activeIndex >= 0:
-                await Select(suggestions[activeIndex]);
+                Select(suggestions[activeIndex]);
                 break;
             case "Enter":
-                Close();
-                await OnSubmit.InvokeAsync(text.Trim());
+                await SubmitAsync();
                 break;
         }
     }
 
-    private async Task Select(CitySuggestion suggestion)
+    private void Select(CitySuggestion suggestion)
     {
         debounce?.Cancel(); // don't let a late response reopen the list
         text = suggestion.Description;
+        selectedPlaceId = suggestion.PlaceId;
         Close();
-        await OnTextChanged.InvokeAsync(text);
     }
 
     private void Close()

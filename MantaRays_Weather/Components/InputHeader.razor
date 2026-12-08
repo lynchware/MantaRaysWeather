@@ -11,13 +11,14 @@
     <img src="img/MantaRaysTitle.svg" id="headerTitle" alt="MantaRays Logo" />
     <div class="d-flex align-items-center">
         @* Enter is handled by CitySearchInput; the button is type=button so Enter doesn't also "click" it. *@
-        <form class="zip-search-form" @onsubmit="SetZipCode" @onsubmit:preventDefault>
-            <CitySearchInput InputClass="zip-search-input"
+        <form class="zip-search-form" @onsubmit="Search" @onsubmit:preventDefault>
+            <CitySearchInput @ref="citySearch"
+                             InputClass="zip-search-input"
                              Placeholder="Enter a ZipCode or City"
-                             Value="@(ZipCode?.ToString("D5"))"
-                             OnTextChanged="@(t => inputText = t)"
-                             OnSubmit="SubmitText" />
-            <button type="button" class="searchBtn zip-search-submit" @onclick="SetZipCode">
+                             Value="@searchString"
+                             PlaceId="@PlaceId"
+                             OnSubmit="Submit" />
+            <button type="button" class="searchBtn zip-search-submit" @onclick="Search">
                 <i class="bi bi-binoculars-fill"> Go</i>
             </button>
         </form>
@@ -32,20 +33,22 @@
     [Parameter]
     public bool IsLoading { get; set; }
     [Parameter]
-    public EventCallback<string> OnZipCodeEntered { get; set; }
+    public EventCallback<SearchTarget> OnSearch { get; set; }
     [Parameter]
-    public int? ZipCode { get; set; } = null;
+    public string? searchString { get; set; } = null;
+    [Parameter]
+    public string? PlaceId { get; set; }
 
-    // Text the user has typed; null until they edit, in which case we fall back to the current zip.
-    private string? inputText;
+    private CitySearchInput? citySearch;
 
-    public Task SetZipCode() => SubmitText(inputText ?? ZipCode?.ToString("D5"));
+    // The Go button asks the search box to submit, so it takes the same path as pressing Enter.
+    public Task Search() => citySearch?.SubmitAsync() ?? Task.CompletedTask;
 
-    private async Task SubmitText(string? zipOrCity)
+    private async Task Submit(SearchTarget target)
     {
-        if (!string.IsNullOrWhiteSpace(zipOrCity))
+        if (!string.IsNullOrWhiteSpace(target.Text))
         {
-            await OnZipCodeEntered.InvokeAsync(zipOrCity.Trim());
+            await OnSearch.InvokeAsync(target);
         }
     }
 }

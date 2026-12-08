@@ -17,15 +17,16 @@ else if (dailyForecast is null)
 {
     <StartPage ErrorString="@errorString"
                IsLoading="@isLoading"
-               OnZipCodeEntered="@SetZipCodeHandler">
+               OnSearch="@HandleSearch">
     </StartPage>
 }
 else
 {
     <InputHeader ErrorString="@errorString"
                  IsLoading="@isLoading"
-                 ZipCode="@zipCode"
-                 OnZipCodeEntered="@SetZipCodeHandler">
+                 searchString="@searchString"
+                 PlaceId="@placeId"
+                 OnSearch="@HandleSearch">
     </InputHeader>
 
     <Current Forecast="currentForecast"
@@ -67,7 +68,8 @@ else
     private enum Tabs { Today, Hourly, Daily };
     private Tabs SelectedTab { get; set; } = Tabs.Daily;
 
-    private int? zipCode = null;
+    private string? searchString = null; // what the header search box shows: a zip, or a city description
+    private string? placeId = null;      // Google place ID when searchString is a picked city
     private int dayHigh = 0;
     private int dayLow = 0;
     private string city = "";
@@ -94,10 +96,9 @@ else
             var savedZip = await _cookieStorage.GetValueAsync<string>("zipCode");
             if (!string.IsNullOrWhiteSpace(savedZip))
             {
-                if (int.TryParse(savedZip, out var returnZip) && savedZip.Length == 5)
+                if (IsZip(savedZip))
                 {
-                    zipCode = returnZip;
-                    await FetchWeatherForecast(savedZip);
+                    await FetchWeatherForecast(new SearchTarget(savedZip));
                 }
                 else
                 {
@@ -112,12 +113,14 @@ else
         }
     }
     //refactor this to cache the data.  Combind the two calls into one that returns a single model with both current, daily and hourly forecasts.
-    private async Task FetchWeatherForecast(string zip)
+    private async Task FetchWeatherForecast(SearchTarget target)
     {
         isLoading = true;
         try
         {
-            var combinedResult = await _forecastService.GetForecastByZip(zip);
+            var combinedResult = target.PlaceId is not null
+                ? await _forecastService.GetForecastByPlaceId(target.PlaceId)
+                : await _forecastService.GetForecastByZip(target.Text);
             if (!combinedResult.IsSuccess || combinedResult.Data == null)
             {
                 errorString = combinedResult.ErrorMessage ?? "Failed to fetch Weather Forecast.";
@@ -137,6 +140,8 @@ else
             dayHigh = dailyForecast?.Properties.Periods.OrderBy(x => x.Number).FirstOrDefault(x => x.IsDaytime)?.Temperature ?? 0;
             dayLow = dailyForecast?.Properties.Periods.OrderBy(x => x.Number).FirstOrDefault(x => !x.IsDaytime)?.Temperature ?? 0;
 
+            searchString = target.Text;
+            placeId = target.PlaceId;
             errorString = "";
         }
         finally
@@ -144,6 +149,8 @@ else
             isLoading = false;
         }
     }
+
+    private static bool IsZip(string? text) => text is { Length: 5 } && text.All(char.IsAsciiDigit);
 
     private void Clear()
     {
@@ -197,7 +204,7 @@ else
         }
     }
 
-    public async Task SetZipCodeHandler(string zip)
+    public async Task HandleSearch(SearchTarget target)
     {
         var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         if (authenticationState.User.Identity?.IsAuthenticated != true)
@@ -206,8 +213,40 @@ else
             return;
         }
 
-        await _cookieStorage.SetValueAsync("zipCode", zip);
-        await FetchWeatherForecast(zip);
+        var text = target.Text.Trim();
+        if (target.PlaceId is null)
+        {
+            if (!IsZip(text))
+            {
+                if (text.All(char.IsAsciiDigit))
+                {
+                    errorString = "Please enter a valid 5 digit zip code.";
+                    return;
+                }
+
+                // Typed a city without picking from the list: use the top suggestion.
+                var top = (await _forecastService.GetCitySuggestions(text)).FirstOrDefault();
+                if (top is null)
+                {
+                    errorString = $"We couldn't find a city matching '{text}'. Pick one from the list or enter a 5 digit zip code.";
+                    return;
+                }
+
+                target = new SearchTarget(top.Description, top.PlaceId);
+            }
+        }
+        else
+        {
+            target = target with { Text = text };
+        }
+
+        // Only zips are remembered for now; picked cities are not persisted yet.
+        if (target.PlaceId is null)
+        {
+            await _cookieStorage.SetValueAsync("zipCode", target.Text);
+        }
+
+        await FetchWeatherForecast(target);
     }
 
 
