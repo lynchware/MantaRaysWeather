@@ -8,7 +8,7 @@ namespace MantaRays_API.Interfaces
     {
         Task<ForecastResult> GetForecastByZip(string zip);
 
-        /// <summary>Up to a handful of US city names matching what the user has typed so far.</summary>
-        Task<IReadOnlyList<string>> GetCitySuggestions(string query, CancellationToken cancellationToken = default);
+        /// <summary>Up to a handful of US cities (display text + Google place ID) matching what the user has typed so far.</summary>
+        Task<IReadOnlyList<CitySuggestion>> GetCitySuggestions(string query, CancellationToken cancellationToken = default);
     }
 }

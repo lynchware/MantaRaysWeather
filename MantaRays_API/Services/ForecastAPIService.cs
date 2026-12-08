@@ -66,7 +66,7 @@ public class ForecastAPIService : IForecastAPIService
         return result;
     }
 
-    public async Task<IReadOnlyList<string>> GetCitySuggestions(string query, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<CitySuggestion>> GetCitySuggestions(string query, CancellationToken cancellationToken = default)
     {
         query = query.Trim();
 
@@ -77,7 +77,7 @@ public class ForecastAPIService : IForecastAPIService
         }
 
         var cacheKey = $"suggest:{query.ToLowerInvariant()}";
-        if (_cache.TryGetValue(cacheKey, out IReadOnlyList<string>? cached) && cached is not null)
+        if (_cache.TryGetValue(cacheKey, out IReadOnlyList<CitySuggestion>? cached) && cached is not null)
         {
             return cached;
         }
@@ -98,11 +98,12 @@ public class ForecastAPIService : IForecastAPIService
                 return [];
             }
 
-            IReadOnlyList<string> suggestions = (response.Predictions ?? [])
-                .Select(p => p.Description)
-                .Where(d => !string.IsNullOrWhiteSpace(d))
+            // Keep only predictions that have both pieces: the text to display and the place ID to resolve later.
+            IReadOnlyList<CitySuggestion> suggestions = (response.Predictions ?? [])
+                .Where(p => !string.IsNullOrWhiteSpace(p.Description) && !string.IsNullOrWhiteSpace(p.PlaceId))
+                .Select(p => new CitySuggestion(p.Description!, p.PlaceId!))
                 .Take(MaxSuggestions)
-                .ToList()!;
+                .ToList();
 
             _cache.Set(cacheKey, suggestions, SuggestionCacheDuration);
             return suggestions;
@@ -120,7 +121,7 @@ public class ForecastAPIService : IForecastAPIService
     }
 
     private sealed record PlacesAutocompleteResponse(string? Status, [property: JsonPropertyName("error_message")] string? ErrorMessage, List<PlacePrediction>? Predictions);
-    private sealed record PlacePrediction(string? Description);
+    private sealed record PlacePrediction(string? Description, [property: JsonPropertyName("place_id")] string? PlaceId);
 
     private async Task<ForecastResult> FetchForecast(string zip)
     {
