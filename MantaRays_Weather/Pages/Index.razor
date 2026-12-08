@@ -72,6 +72,7 @@ else
     private const string LegacyZipCookie = "zipCode";   // old zip-only cookie; still read if there is no LocationCookie
     private string? searchString = null; // what the header search box shows: a zip, or a city description
     private string? placeId = null;      // Google place ID when searchString is a picked city
+    private SearchTarget? currentTarget = null; // the lookup behind the forecast on screen (a zip, or a picked city), which searchString only labels
     private int dayHigh = 0;
     private int dayLow = 0;
     private string city = "";
@@ -147,8 +148,10 @@ else
             dayHigh = dailyForecast?.Properties.Periods.OrderBy(x => x.Number).FirstOrDefault(x => x.IsDaytime)?.Temperature ?? 0;
             dayLow = dailyForecast?.Properties.Periods.OrderBy(x => x.Number).FirstOrDefault(x => !x.IsDaytime)?.Temperature ?? 0;
 
-            searchString = target.Text;
+            currentTarget = target;
             placeId = target.PlaceId;
+            // Label the box "City, ST": from the geocoder's address for a zip, from the suggestion text for a picked city.
+            searchString = ToCityState(target.PlaceId is null ? combinedResult.City : target.Text) ?? target.Text;
             errorString = "";
         }
         finally
@@ -158,6 +161,20 @@ else
     }
 
     private static bool IsZip(string? text) => text is { Length: 5 } && text.All(char.IsAsciiDigit);
+
+    /// <summary>"Beverly Hills, CA 90210, USA" or "Austin, TX, USA" -> "Beverly Hills, CA" / "Austin, TX"; null if it doesn't look like that.</summary>
+    private static string? ToCityState(string? address)
+    {
+        var parts = address?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts is not { Length: >= 2 })
+        {
+            return null;
+        }
+
+        // The second part is the state, optionally followed by the zip ("CA 90210").
+        var state = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+        return state.Length == 2 && state.All(char.IsAsciiLetterUpper) ? $"{parts[0]}, {state}" : null;
+    }
 
     private void Clear()
     {
@@ -218,6 +235,13 @@ else
         {
             errorString = "Please log in to view the forecast.";
             return;
+        }
+
+        // Go/Enter with the box untouched: re-run the lookup behind it. The box only shows a "City, ST" label,
+        // which is not what was searched (e.g. a zip).
+        if (currentTarget is not null && target.PlaceId == placeId && target.Text.Trim() == searchString)
+        {
+            target = currentTarget;
         }
 
         var text = target.Text.Trim();
