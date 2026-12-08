@@ -14,12 +14,17 @@ public class MantaRaysAPIService : IMantaRaysAPIService
         _logger = logger;
     }
 
-    public async Task<ApiResult> GetForecastByZip(string zip)
+    public Task<ApiResult> GetForecastByZip(string zip) =>
+        GetForecast($"forecast/zip/{Uri.EscapeDataString(zip)}"); // GET {BaseUrl}/forecast/zip/90210
+
+    public Task<ApiResult> GetForecastByPlaceId(string placeId) =>
+        GetForecast($"forecast/place/{Uri.EscapeDataString(placeId)}"); // GET {BaseUrl}/forecast/place/ChIJ...
+
+    private async Task<ApiResult> GetForecast(string relativeUrl)
     {
         try
         {
-            // GET {BaseUrl}/forecast/zip/90210
-            var response = await _httpClient.GetAsync($"forecast/zip/{Uri.EscapeDataString(zip)}");
+            var response = await _httpClient.GetAsync(relativeUrl);
 
             if (response.IsSuccessStatusCode)
             {
@@ -43,11 +48,11 @@ public class MantaRaysAPIService : IMantaRaysAPIService
         }
     }
 
-    public async Task<IReadOnlyList<string>> GetCitySuggestions(string query, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<CitySuggestion>> GetCitySuggestions(string query, CancellationToken cancellationToken = default)
     {
         try
         {
-            var result = await _httpClient.GetFromJsonAsync<List<string>>(
+            var result = await _httpClient.GetFromJsonAsync<List<CitySuggestion>>(
                 $"forecast/suggest?q={Uri.EscapeDataString(query)}", cancellationToken);
             return result ?? [];
         }

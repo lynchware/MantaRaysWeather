@@ -35,7 +35,7 @@
                     aria-selected="@(index == activeIndex ? "true" : "false")"
                     @onmousedown="() => Select(suggestion)"
                     @onmousedown:preventDefault>
-                    @suggestion
+                    @suggestion.Description
                 </li>
             }
         </ul>
@@ -60,7 +60,7 @@
 
     private readonly string ListId = $"city-search-{Guid.NewGuid():N}";
     private ElementReference inputElement;
-    private IReadOnlyList<string> suggestions = [];
+    private IReadOnlyList<CitySuggestion> suggestions = [];
     private CancellationTokenSource? debounce;
     private string text = string.Empty;
     private string? lastValueParameter;
@@ -153,10 +153,10 @@
         }
     }
 
-    private async Task Select(string suggestion)
+    private async Task Select(CitySuggestion suggestion)
     {
         debounce?.Cancel(); // don't let a late response reopen the list
-        text = suggestion;
+        text = suggestion.Description;
         Close();
         await OnTextChanged.InvokeAsync(text);
     }

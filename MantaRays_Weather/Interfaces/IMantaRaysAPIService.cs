@@ -8,6 +8,9 @@ namespace MantaRays_Weather.Interfaces
     {
         Task<ApiResult> GetForecastByZip(string zip);
 
-        Task<IReadOnlyList<string>> GetCitySuggestions(string query, CancellationToken cancellationToken = default);
+        /// <summary>Forecast for a city picked from the suggestions, identified by its Google place ID.</summary>
+        Task<ApiResult> GetForecastByPlaceId(string placeId);
+
+        Task<IReadOnlyList<CitySuggestion>> GetCitySuggestions(string query, CancellationToken cancellationToken = default);
     }
 }
