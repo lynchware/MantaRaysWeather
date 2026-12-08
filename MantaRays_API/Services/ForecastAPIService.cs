@@ -36,10 +36,15 @@ public class ForecastAPIService : IForecastAPIService
         _cache = cache;
     }
 
-    public async Task<ForecastResult> GetForecastByZip(string zip)
+    public Task<ForecastResult> GetForecastByZip(string zip) =>
+        GetOrFetchForecast($"forecast:{zip}", zip, () => FetchForecast(zip));
+
+    public Task<ForecastResult> GetForecastByPlaceId(string placeId) =>
+        GetOrFetchForecast($"forecast:place:{placeId}", placeId, () => FetchForecastByPlaceId(placeId));
+
+    private async Task<ForecastResult> GetOrFetchForecast(string cacheKey, string location, Func<Task<ForecastResult>> fetch)
     {
         // Serve repeat lookups from memory so we don't spend Google/NWS calls every time.
-        var cacheKey = $"forecast:{zip}";
         if (_cache.TryGetValue(cacheKey, out ForecastSuccess? cached) && cached is not null)
         {
             return cached;
@@ -48,12 +53,12 @@ public class ForecastAPIService : IForecastAPIService
         ForecastResult result;
         try
         {
-            result = await FetchForecast(zip);
+            result = await fetch();
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
             // Geocoding or the NWS grid lookup threw. Report it as an upstream failure, not a 500.
-            _logger.LogError(ex, "Unexpected upstream error while fetching the forecast for {Zip}", zip);
+            _logger.LogError(ex, "Unexpected upstream error while fetching the forecast for {Location}", location);
             return new UpstreamFailure("Upstream", "A weather data provider is unavailable.");
         }
 
@@ -138,6 +143,30 @@ public class ForecastAPIService : IForecastAPIService
             return new InvalidZip(zip);
         }
 
+        return await FetchForecastForLocation(coordinates, zip);
+    }
+
+    private async Task<ForecastResult> FetchForecastByPlaceId(string placeId)
+    {
+        GeoLocation? geoLocation = await GetGeoLocationByPlaceId(placeId);
+        if (geoLocation == null)
+        {
+            return Failed("GeoCode", $"Failed to fetch GeoLocation for place: {placeId}");
+        }
+
+        var coordinates = geoLocation.results?.FirstOrDefault();
+        if (coordinates == null)
+        {
+            // The geocoder answered but found nothing: the place ID is bad or no longer exists.
+            return new InvalidPlace(placeId);
+        }
+
+        return await FetchForecastForLocation(coordinates, placeId);
+    }
+
+    /// <summary>Everything after geocoding: NWS grid point, daily/hourly/current forecasts, and alerts.</summary>
+    private async Task<ForecastResult> FetchForecastForLocation(Result coordinates, string location)
+    {
         var lat = coordinates.geometry.Location.Lat;
         var lng = coordinates.geometry.Location.Lng;
 
@@ -171,7 +200,7 @@ public class ForecastAPIService : IForecastAPIService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Could not load active alerts for {Zip}; returning the forecast without them.", zip);
+            _logger.LogWarning(ex, "Could not load active alerts for {Location}; returning the forecast without them.", location);
         }
 
         return new ForecastSuccess(coordinates.formatted_address, new CombinedForecast
@@ -239,6 +268,16 @@ public class ForecastAPIService : IForecastAPIService
         var geoApiKey = _configuration["APIs:GeoCode:Key"];
 
         var completeUrl = $"{httpClient.BaseAddress}json?components=postal_code:{Uri.EscapeDataString(zip)}%7Ccountry:US&key={geoApiKey}";
+
+        return await httpClient.GetFromJsonAsync<GeoLocation>(completeUrl);
+    }
+
+    private async Task<GeoLocation?> GetGeoLocationByPlaceId(string placeId)
+    {
+        var httpClient = _httpClientFactory.CreateClient("GeoCode");
+        var geoApiKey = _configuration["APIs:GeoCode:Key"];
+
+        var completeUrl = $"{httpClient.BaseAddress}json?place_id={Uri.EscapeDataString(placeId)}&key={geoApiKey}";
 
         return await httpClient.GetFromJsonAsync<GeoLocation>(completeUrl);
     }
