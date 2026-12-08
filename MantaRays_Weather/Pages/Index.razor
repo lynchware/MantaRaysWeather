@@ -68,6 +68,8 @@ else
     private enum Tabs { Today, Hourly, Daily };
     private Tabs SelectedTab { get; set; } = Tabs.Daily;
 
+    private const string LocationCookie = "location";  // URL-encoded JSON of a SearchTarget: a zip, or a picked city + place ID
+    private const string LegacyZipCookie = "zipCode";   // old zip-only cookie; still read if there is no LocationCookie
     private string? searchString = null; // what the header search box shows: a zip, or a city description
     private string? placeId = null;      // Google place ID when searchString is a picked city
     private int dayHigh = 0;
@@ -93,12 +95,22 @@ else
                 return;
             }
 
-            var savedZip = await _cookieStorage.GetValueAsync<string>("zipCode");
-            if (!string.IsNullOrWhiteSpace(savedZip))
+            var saved = SearchTarget.FromCookieValue(await _cookieStorage.GetValueAsync<string>(LocationCookie));
+            if (saved is null)
             {
-                if (IsZip(savedZip))
+                // Visitors from before cities were supported only have the old zip-only cookie.
+                var legacyZip = await _cookieStorage.GetValueAsync<string>(LegacyZipCookie);
+                if (!string.IsNullOrWhiteSpace(legacyZip))
                 {
-                    await FetchWeatherForecast(new SearchTarget(savedZip));
+                    saved = new SearchTarget(legacyZip);
+                }
+            }
+
+            if (saved is not null)
+            {
+                if (saved.PlaceId is not null || IsZip(saved.Text))
+                {
+                    await FetchWeatherForecast(saved);
                 }
                 else
                 {
@@ -240,12 +252,7 @@ else
             target = target with { Text = text };
         }
 
-        // Only zips are remembered for now; picked cities are not persisted yet.
-        if (target.PlaceId is null)
-        {
-            await _cookieStorage.SetValueAsync("zipCode", target.Text);
-        }
-
+        await _cookieStorage.SetValueAsync(LocationCookie, target.ToCookieValue());
         await FetchWeatherForecast(target);
     }
 
