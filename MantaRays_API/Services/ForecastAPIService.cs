@@ -107,6 +107,11 @@ public class ForecastAPIService : IForecastAPIService
             _cache.Set(cacheKey, suggestions, SuggestionCacheDuration);
             return suggestions;
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The caller moved on (e.g. the user kept typing and the UI aborted this request). Not an error.
+            return [];
+        }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
             _logger.LogWarning(ex, "City autocomplete failed for '{Query}'.", query);
