@@ -106,16 +106,11 @@ else
                 }
             }
 
-            if (saved is not null)
+            // A saved value we can't use (e.g. the old zip-only cookie holding a city name typed before cities were
+            // supported) is ignored: the visitor did nothing wrong, so show the start page rather than an error.
+            if (saved is not null && (saved.PlaceId is not null || IsZip(saved.Text)))
             {
-                if (saved.PlaceId is not null || IsZip(saved.Text))
-                {
-                    await FetchWeatherForecast(saved);
-                }
-                else
-                {
-                    errorString = "Please enter a valid 5 digit zip code.";
-                }
+                await FetchWeatherForecast(saved);
             }
         }
         finally
