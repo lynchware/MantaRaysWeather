@@ -1,4 +1,4 @@
-﻿namespace MantaRays_Weather.Models.Daily
+﻿namespace MantaRays_API.Models.Daily
 {
     public class OfficeGridPointsResponse
     {

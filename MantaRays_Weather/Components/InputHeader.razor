@@ -10,9 +10,15 @@
 <div class="inputHeaderSm">
     <img src="img/MantaRaysTitle.svg" id="headerTitle" alt="MantaRays Logo" />
     <div class="d-flex align-items-center">
-        <form @onsubmit="SetZipCode">
-            <InputNumber type="number" placeholder="Enter a ZipCode" @bind-Value="ZipCode" />
-            <button class="searchBtn">
+        @* Enter is handled by CitySearchInput; the button is type=button so Enter doesn't also "click" it. *@
+        <form class="zip-search-form" @onsubmit="Search" @onsubmit:preventDefault>
+            <CitySearchInput @ref="citySearch"
+                             InputClass="zip-search-input"
+                             Placeholder="Enter a ZipCode or City"
+                             Value="@searchString"
+                             PlaceId="@PlaceId"
+                             OnSubmit="Submit" />
+            <button type="button" class="searchBtn zip-search-submit" @onclick="Search">
                 <i class="bi bi-binoculars-fill"> Go</i>
             </button>
         </form>
@@ -27,12 +33,22 @@
     [Parameter]
     public bool IsLoading { get; set; }
     [Parameter]
-    public EventCallback<string> OnZipCodeEntered { get; set; }
+    public EventCallback<SearchTarget> OnSearch { get; set; }
     [Parameter]
-    public int? ZipCode { get; set; } = null;
+    public string? searchString { get; set; } = null;
+    [Parameter]
+    public string? PlaceId { get; set; }
 
-    public async Task SetZipCode()
+    private CitySearchInput? citySearch;
+
+    // The Go button asks the search box to submit, so it takes the same path as pressing Enter.
+    public Task Search() => citySearch?.SubmitAsync() ?? Task.CompletedTask;
+
+    private async Task Submit(SearchTarget target)
     {
-        await OnZipCodeEntered.InvokeAsync(ZipCode.ToString());
+        if (!string.IsNullOrWhiteSpace(target.Text))
+        {
+            await OnSearch.InvokeAsync(target);
+        }
     }
 }

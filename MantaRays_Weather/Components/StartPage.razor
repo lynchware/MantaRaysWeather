@@ -15,18 +15,16 @@
 </div>
 <div class="@((!startAnimation) ? "d-none" : "inputHeader")">
     <img id="titleImage" src="/img/MantaRaysTitle.svg" alt="Logo Title">
-    <div class="d-flex">
+    <div class="d-flex start-controls">
         <AuthorizeView>
             <Authorized>
-                <input @ref="zipInputElement"
-                       id="zipInputsm"
-                       type="number"
-                       placeholder="Enter a ZipCode"
-                       @bind="zipCode"
-                       @oninput="OnInput"
-                       @onkeydown="HandleKeyDown" />
+                <CitySearchInput @ref="citySearch"
+                                 InputId="zipInputsm"
+                                 Placeholder="Enter a ZipCode or City"
+                                 AutoFocus="true"
+                                 OnSubmit="Submit" />
 
-                <button class="mx-2 btn btn-primary" @onclick="() => SetZipCode(zipCode?.ToString())">Get Forecast</button>
+                <button class="mx-2 btn btn-primary" @onclick="Search">Get Forecast</button>
             </Authorized>
             <NotAuthorized>
                 <LoginDisplay />
@@ -34,7 +32,25 @@
         </AuthorizeView>
 
     </div>
-    <img id="@((!startAnimation) ? "display-none" : "logoImage")" src="/img/MantaRays_Logo.svg" alt="Manta Ray Logo">
+    @if (startAnimation)
+    {
+        @* Bubbles stream downward past the ray so it reads as swimming up through the water. *@
+        <div class="bubble-layer" aria-hidden="true">
+            @foreach (var b in bubbles)
+            {
+                <span class="bubble" style="--x:@(b.Left)%;--size:@(b.Size)px;--dur:@(b.Duration)s;--delay:@(b.Delay)s;--drift:@(b.Drift)px"></span>
+            }
+        </div>
+        <div class="manta-swim">
+            <div class="manta-sway">
+                @* The wing animation is built into the SVG, so serve the static logo for reduced motion. *@
+                <picture>
+                    <source media="(prefers-reduced-motion: reduce)" srcset="/img/MantaRays_Logo.svg">
+                    <img id="logoImage" src="/img/MantaRays_Logo_Swim.svg" alt="Manta Ray Logo">
+                </picture>
+            </div>
+        </div>
+    }
 </div>
 
 @code {
@@ -43,57 +59,39 @@
     [Parameter]
     public bool IsLoading { get; set; }
     [Parameter]
-    public EventCallback<string> OnZipCodeEntered { get; set; }
-    private int? zipCode = null;
+    public EventCallback<SearchTarget> OnSearch { get; set; }
+    private CitySearchInput? citySearch;
     private bool startAnimation = false;
-    private bool isElementFocused = false;
 
-    private ElementReference zipInputElement;
+    // Bubble layout: left %, size px, fall duration s, start delay s, sideways drift px.
+    // Durations/delays are chosen so the stream thins out as the ray arrives (~3s).
+    private record Bubble(int Left, int Size, double Duration, double Delay, int Drift);
+    private static readonly Bubble[] bubbles =
+    {
+        new(8, 14, 1.6, 0.0, 12),   new(18, 8, 1.2, 0.5, -8),   new(27, 20, 2.0, 0.2, 16),
+        new(36, 10, 1.4, 1.1, -10), new(44, 6, 1.1, 0.7, 6),    new(55, 16, 1.8, 0.3, -14),
+        new(63, 9, 1.3, 1.4, 10),   new(72, 22, 2.1, 0.6, -18), new(81, 11, 1.5, 0.1, 8),
+        new(90, 7, 1.2, 0.9, -6),   new(14, 12, 1.7, 1.2, 10),  new(49, 18, 1.9, 0.9, -12),
+        new(77, 13, 1.6, 1.3, 14),
+    };
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    protected override void OnAfterRender(bool firstRender)
     {
         if(firstRender)
         {
             startAnimation = true;
             StateHasChanged();
         }
-
-        if(firstRender && !isElementFocused && zipInputElement.Context != null)
-        {
-            isElementFocused = true;
-            await zipInputElement.FocusAsync();
-        }
     }
 
-    private void OnInput(ChangeEventArgs e)
+    // The button asks the search box to submit, so it takes the same path as pressing Enter.
+    public Task Search() => citySearch?.SubmitAsync() ?? Task.CompletedTask;
+
+    private async Task Submit(SearchTarget target)
     {
-        var zipCodePattern = @"^\d{5}$";
-
-        var input = e.Value?.ToString();
-
-        if(!string.IsNullOrWhiteSpace(input) && Regex.IsMatch(input, zipCodePattern))
+        if(!string.IsNullOrWhiteSpace(target.Text))
         {
-            zipCode = int.Parse(input);
-        }
-        else
-        {
-            zipCode = null;
-        }
-    }
-
-    private async Task HandleKeyDown(KeyboardEventArgs e)
-    {
-        if(e.Key == "Enter")
-        {
-            await SetZipCode(zipCode?.ToString());
-        }
-    }
-
-    public async Task SetZipCode(string zipCode)
-    {
-        if(!string.IsNullOrWhiteSpace(zipCode))
-        {
-            await OnZipCodeEntered.InvokeAsync(zipCode);
+            await OnSearch.InvokeAsync(target);
         }
     }
 }

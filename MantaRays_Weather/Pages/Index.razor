@@ -1,24 +1,32 @@
 ﻿@page "/"
-@using MantaRays_Weather.Enums;
 @inject IConfiguration _config
 @inject IHttpClientFactory _clientFactory
-@inject IForecastAPIService _forecastService
+@inject IMantaRaysAPIService _forecastService
 @inject ICookieStorageAccessor _cookieStorage
+@inject AuthenticationStateProvider AuthenticationStateProvider
 @using MantaRays_Weather.Components
 
-@if (dailyForecast is null)
+@if (isInitializing || (isLoading && dailyForecast is null))
+{
+    <div class="d-flex flex-column align-items-center justify-content-center min-vh-100" role="status" aria-live="polite">
+        <div class="spinner-border text-primary" aria-hidden="true"></div>
+        <span class="mt-3">Loading weather...</span>
+    </div>
+}
+else if (dailyForecast is null)
 {
     <StartPage ErrorString="@errorString"
                IsLoading="@isLoading"
-               OnZipCodeEntered="@SetZipCodeHandler">
+               OnSearch="@HandleSearch">
     </StartPage>
 }
 else
 {
     <InputHeader ErrorString="@errorString"
                  IsLoading="@isLoading"
-                 ZipCode="@zipCode"
-                 OnZipCodeEntered="@SetZipCodeHandler">
+                 searchString="@searchString"
+                 PlaceId="@placeId"
+                 OnSearch="@HandleSearch">
     </InputHeader>
 
     <Current Forecast="currentForecast"
@@ -56,62 +64,116 @@ else
     private CurrentForecast? currentForecast;
     private DailyForecast? dailyForecast;
     private HourlyForecast? hourlyForecast;
+    private ActiveAlerts? activeAlerts;
     private enum Tabs { Today, Hourly, Daily };
     private Tabs SelectedTab { get; set; } = Tabs.Daily;
 
-    private int? zipCode = null;
+    private const string LocationCookie = "location";  // URL-encoded JSON of a SearchTarget: a zip, or a picked city + place ID
+    private const string LegacyZipCookie = "zipCode";   // old zip-only cookie; still read if there is no LocationCookie
+    private string? searchString = null; // what the header search box shows: a zip, or a city description
+    private string? placeId = null;      // Google place ID when searchString is a picked city
+    private SearchTarget? currentTarget = null; // the lookup behind the forecast on screen (a zip, or a picked city), which searchString only labels
     private int dayHigh = 0;
     private int dayLow = 0;
     private string city = "";
     private string errorString = "";
     private bool isLoading = false;
+    private bool isInitializing = true;
     private bool startAnimation = false;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        if (!firstRender)
         {
-            var savedZip = await _cookieStorage.GetValueAsync<string>("zipCode");
-            if (!string.IsNullOrWhiteSpace(savedZip))
+            return;
+        }
+
+        try
+        {
+            var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            if (authenticationState.User.Identity?.IsAuthenticated != true)
             {
-                int.TryParse(savedZip, out int returnZip);
-                zipCode = returnZip;
-                await FetchWeatherForecast(savedZip);
-                StateHasChanged();
+                return;
+            }
+
+            var saved = SearchTarget.FromCookieValue(await _cookieStorage.GetValueAsync<string>(LocationCookie));
+            if (saved is null)
+            {
+                // Visitors from before cities were supported only have the old zip-only cookie.
+                var legacyZip = await _cookieStorage.GetValueAsync<string>(LegacyZipCookie);
+                if (!string.IsNullOrWhiteSpace(legacyZip))
+                {
+                    saved = new SearchTarget(legacyZip);
+                }
+            }
+
+            // A saved value we can't use (e.g. the old zip-only cookie holding a city name typed before cities were
+            // supported) is ignored: the visitor did nothing wrong, so show the start page rather than an error.
+            if (saved is not null && (saved.PlaceId is not null || IsZip(saved.Text)))
+            {
+                await FetchWeatherForecast(saved);
             }
         }
-
+        finally
+        {
+            isInitializing = false;
+            StateHasChanged();
+        }
     }
     //refactor this to cache the data.  Combind the two calls into one that returns a single model with both current, daily and hourly forecasts.
-    private async Task FetchWeatherForecast(string zip)
+    private async Task FetchWeatherForecast(SearchTarget target)
     {
-        if (zip.Length != 5)
-        {
-            errorString = "Please enter a valid 5 digit zip code.";
-            return;
-        }
         isLoading = true;
-        var combinedResult = await _forecastService.GetForecastByZip(zip);
-        if (!combinedResult.IsSuccess || combinedResult.Data == null)
+        try
         {
-            errorString = combinedResult.ErrorMessage ?? "Failed to fetch Weather Forecast.";
-            return;
+            var combinedResult = target.PlaceId is not null
+                ? await _forecastService.GetForecastByPlaceId(target.PlaceId)
+                : await _forecastService.GetForecastByZip(target.Text);
+            if (!combinedResult.IsSuccess || combinedResult.Data == null)
+            {
+                errorString = combinedResult.ErrorMessage ?? "Failed to fetch Weather Forecast.";
+                return;
+            }
+
+            //Check this may only return the first word in the city name so New York would be New
+            city = string.IsNullOrEmpty(combinedResult.City) ? "" : combinedResult.City.Split(',')[0].Trim();
+            activeAlerts = combinedResult.Data.Alerts;
+            currentForecast = combinedResult.Data.Current;
+            dailyForecast = combinedResult.Data.Daily;
+            hourlyForecast = combinedResult.Data.Hourly;
+            //CurrentForecast for some reason is in Celsius.  Convert to Fahrenheit
+            currentForecast.properties.temperature.value = CelsiusToFahrenheit(currentForecast.properties.temperature.value);
+            currentForecast.properties.windSpeed.value = KphToMph(currentForecast.properties.windSpeed.value ?? 0);
+            currentForecast.properties.windDirection.direction = ConvertDegreesToCompass(currentForecast.properties.windDirection.value ?? 0);
+            dayHigh = dailyForecast?.Properties.Periods.OrderBy(x => x.Number).FirstOrDefault(x => x.IsDaytime)?.Temperature ?? 0;
+            dayLow = dailyForecast?.Properties.Periods.OrderBy(x => x.Number).FirstOrDefault(x => !x.IsDaytime)?.Temperature ?? 0;
+
+            currentTarget = target;
+            placeId = target.PlaceId;
+            // Label the box "City, ST": from the geocoder's address for a zip, from the suggestion text for a picked city.
+            searchString = ToCityState(target.PlaceId is null ? combinedResult.City : target.Text) ?? target.Text;
+            errorString = "";
         }
-        //Check this may only return the first word in the city name so New York would be New
-        city = string.IsNullOrEmpty(combinedResult.City) ? "" : combinedResult.City.Split(',')[0].Trim();
+        finally
+        {
+            isLoading = false;
+        }
+    }
 
-        currentForecast = combinedResult.Data.Current;
-        dailyForecast = combinedResult.Data.Daily;
-        hourlyForecast = combinedResult.Data.Hourly;
-        //CurrentForecast for some reason is in Celsius.  Convert to Fahrenheit
-        currentForecast.properties.temperature.value = CelsiusToFahrenheit(currentForecast.properties.temperature.value);
-        currentForecast.properties.windSpeed.value = KphToMph(currentForecast.properties.windSpeed.value ?? 0);
-        currentForecast.properties.windDirection.direction = ConvertDegreesToCompass(currentForecast.properties.windDirection.value ?? 0);
-        dayHigh = dailyForecast?.Properties.Periods.OrderBy(x => x.Number).FirstOrDefault(x => x.IsDaytime)?.Temperature ?? 0;
-        dayLow = dailyForecast?.Properties.Periods.OrderBy(x => x.Number).FirstOrDefault(x => !x.IsDaytime)?.Temperature ?? 0;
-        isLoading = false;
+    private static bool IsZip(string? text) => text is { Length: 5 } && text.All(char.IsAsciiDigit);
 
-        errorString = "";
+    /// <summary>"Beverly Hills, CA 90210, USA" or "Austin, TX, USA" -> "Beverly Hills, CA" / "Austin, TX"; null if it doesn't look like that.</summary>
+    private static string? ToCityState(string? address)
+    {
+        var parts = address?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts is not { Length: >= 2 })
+        {
+            return null;
+        }
+
+        // The second part is the state, optionally followed by the zip ("CA 90210").
+        var state = parts[1].Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+        return state.Length == 2 && state.All(char.IsAsciiLetterUpper) ? $"{parts[0]}, {state}" : null;
     }
 
     private void Clear()
@@ -166,10 +228,51 @@ else
         }
     }
 
-    public async Task SetZipCodeHandler(string zip)
+    public async Task HandleSearch(SearchTarget target)
     {
-        await _cookieStorage.SetValueAsync("zipCode", zip);
-        await FetchWeatherForecast(zip);
+        var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        if (authenticationState.User.Identity?.IsAuthenticated != true)
+        {
+            errorString = "Please log in to view the forecast.";
+            return;
+        }
+
+        // Go/Enter with the box untouched: re-run the lookup behind it. The box only shows a "City, ST" label,
+        // which is not what was searched (e.g. a zip).
+        if (currentTarget is not null && target.PlaceId == placeId && target.Text.Trim() == searchString)
+        {
+            target = currentTarget;
+        }
+
+        var text = target.Text.Trim();
+        if (target.PlaceId is null)
+        {
+            if (!IsZip(text))
+            {
+                if (text.All(char.IsAsciiDigit))
+                {
+                    errorString = "Please enter a valid 5 digit zip code.";
+                    return;
+                }
+
+                // Typed a city without picking from the list: use the top suggestion.
+                var top = (await _forecastService.GetCitySuggestions(text)).FirstOrDefault();
+                if (top is null)
+                {
+                    errorString = $"We couldn't find a city matching '{text}'. Pick one from the list or enter a 5 digit zip code.";
+                    return;
+                }
+
+                target = new SearchTarget(top.Description, top.PlaceId);
+            }
+        }
+        else
+        {
+            target = target with { Text = text };
+        }
+
+        await _cookieStorage.SetValueAsync(LocationCookie, target.ToCookieValue());
+        await FetchWeatherForecast(target);
     }
 
 

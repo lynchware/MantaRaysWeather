@@ -1,4 +1,4 @@
-﻿namespace MantaRays_Weather.Models.Current
+﻿namespace MantaRays_API.Models.Current
 {
 
     public class Stations
