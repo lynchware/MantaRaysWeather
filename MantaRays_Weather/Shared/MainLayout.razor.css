@@ -6,6 +6,9 @@
 
 main {
     flex: 1;
+    /* A flex item won't shrink below its content's minimum width by default. Between 641px (row layout) and
+       768px the daily forecast strip made main ~1800px wide, pushing the current-forecast panel off-screen. */
+    min-width: 0;
 }
 
 .sidebar {

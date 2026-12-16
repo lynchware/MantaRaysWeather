@@ -116,7 +116,7 @@ public class ForecastAPIService : IForecastAPIService
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The caller moved on (e.g. the user kept typing and the UI aborted this request). Not an error.
-            return [];
+return [];
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException)
         {
