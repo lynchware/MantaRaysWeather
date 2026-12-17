@@ -2,7 +2,8 @@ name: Build and deploy .NET Core application to Web App mantarays-api
 on:
   push:
     branches:
-    - APIBackend
+    - main
+  workflow_dispatch:
 permissions:
   id-token: write
   contents: read
