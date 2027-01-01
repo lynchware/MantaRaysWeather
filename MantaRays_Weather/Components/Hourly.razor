@@ -40,7 +40,7 @@
 
     private int maxPeriods = 23;
 
-    public string ConvertToHourDisplay(DateTime dateTime)
+    public string ConvertToHourDisplay(DateTimeOffset dateTime)
     {
         int hour = dateTime.Hour % 12;
         hour = hour == 0 ? 12 : hour;  // Convert 0 to 12 for 12:00
