@@ -23,8 +23,8 @@
     public class Period
     {
         public int Number { get; set; }
-        public DateTime StartTime { get; set; }
-        public DateTime EndTime { get; set; }
+        public DateTimeOffset StartTime { get; set; }
+        public DateTimeOffset EndTime { get; set; }
         public bool IsDaytime { get; set; }
         public int Temperature { get; set; }
         public string TemperatureUnit { get; set; }
